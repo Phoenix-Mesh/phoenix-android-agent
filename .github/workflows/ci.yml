@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      # gradle/gradle-daemon-jvm.properties pins the build to a JDK 25 toolchain.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          add-job-summary: on-failure
+
+      - name: Build
+        run: ./gradlew --no-daemon --console=plain testDebugUnitTest assembleDebug
+
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test-summary.py app/build/test-results/testDebugUnitTest >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
+          retention-days: 14
+
+      - name: Upload debug APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: phoenix-android-agent-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  hygiene:
+    name: Repo hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check for tracked build output
+        run: |
+          tracked=$(git ls-files | grep -E '(^|/)(build|\.gradle|out)/|\.class$|\.jar$|\.apk$|\.aab$' \
+            | grep -v '^gradle/wrapper/gradle-wrapper\.jar$' || true)
+          if [ -n "$tracked" ]; then
+            echo "::error::Build output or binaries are tracked:"
+            echo "$tracked"
+            exit 1
+          fi
+
+      - name: Check whitespace
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: git -c core.whitespace=cr-at-eol diff --check "origin/${BASE_REF}...HEAD"
