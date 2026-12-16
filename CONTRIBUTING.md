@@ -64,6 +64,15 @@ Changes to what Core and the agents say to each other start with a spec pull req
 Cross-repository references are written in full, for example
 `Depends on Phoenix-Mesh/phoenix#31`.
 
+## Minimum Android version
+
+The agent supports Android 5.0 (API 21) and later, and is validated on a device running
+Android 5.1. Do not raise `minSdk` for a dependency update. A library release that needs a
+higher `minSdk` fails **Build and test** with "uses-sdk:minSdkVersion 21 cannot be smaller
+than version 23 declared in library ...". When that happens, do not merge the pull request:
+add an `ignore` entry for that version range in `.github/dependabot.yml` and close it.
+Dependabot then proposes the newest release that still supports API 21.
+
 ## Dependency updates
 
 Dependabot opens pull requests titled `chore(deps): ...` for Gradle (including the

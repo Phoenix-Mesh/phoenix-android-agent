@@ -9,6 +9,15 @@ updates:
       labels: []
       commit-message:
           prefix: "chore(deps)"
+      # minSdk 21 is a hard requirement (legacy-device validation). Releases
+      # that raise a library's minSdk to 23 fail the manifest merger, so
+      # Dependabot must not propose them. Raise the limit only when minSdk
+      # itself is raised on purpose.
+      ignore:
+          - dependency-name: "androidx.appcompat:appcompat"
+            versions: [">= 1.8.0"]
+          - dependency-name: "com.google.android.material:material"
+            versions: [">= 1.14.0"]
 
     - package-ecosystem: github-actions
       directory: "/"
