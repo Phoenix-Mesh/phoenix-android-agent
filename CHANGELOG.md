@@ -1,0 +1,63 @@
+# Changelog
+
+All notable changes to the Phoenix Android Agent. Versions follow [Semantic Versioning](https://semver.org/);
+while the major version is 0, minor versions may change the node-agent protocol.
+Automated dependency updates are not listed.
+
+## [Unreleased]
+
+## [0.3.0] - 2026-10-28
+
+MQTT/TLS node-agent transport ([Phoenix Core #17](https://github.com/Phoenix-Mesh/phoenix/issues/17)).
+The HTTP pull transport is unchanged.
+
+### Validated
+
+- Over MQTT/TLS on two physical devices, a legacy tablet (Android 5.1) and a current
+  phone, with the real Core and broker
+  ([Phoenix Core #23](https://github.com/Phoenix-Mesh/phoenix/issues/23)).
+
+### Added
+
+- MQTT/TLS transport on Eclipse Paho 1.2.5 (#3), implementing the Phoenix MQTT node-agent
+  protocol, version 1: registration, a heartbeat every 5 s, task acknowledgement, results
+  that echo the attempt id, re-registration when Core asks, and automatic reconnection.
+- TLS 1.2+ with host name verification against a CA chosen in the app or the platform
+  store. Plain TCP is refused unless the broker is on the phone itself.
+- Broker password and Core enrollment token kept in app-private storage and excluded from
+  backups and device transfers.
+- Connection events that name the cause: refused credentials, untrusted broker
+  certificate, certificate host name mismatch, rejected enrollment, unreachable broker.
+- Documentation: [connecting over MQTT/TLS](docs/mqtt-tls.md) and the
+  [device validation runbook](docs/mqtt-tls-device-validation.md).
+
+### Changed
+
+- App version 0.3.0 (version code 4).
+
+## [0.2.1] - 2026-10-20
+
+### Added
+
+- Attempt-id fencing: the agent announces the `attempt-id` feature and echoes the attempt
+  id in its results.
+
+### Fixed
+
+- Recovers when Phoenix Core restarts, and reports an execution failure to Core instead of
+  leaving Core to wait out the execution timeout (#2).
+
+### Changed
+
+- App version aligned with the release tags.
+
+## [0.2.0] - 2026-10-10
+
+First release: the Android node agent over the HTTP pull transport. It registers the
+device with Phoenix Core, sends heartbeats with device telemetry, polls for work, runs
+`Monte-Carlo-Pi` tasks and reports the results.
+
+[Unreleased]: https://github.com/Phoenix-Mesh/phoenix-android-agent/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Phoenix-Mesh/phoenix-android-agent/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/Phoenix-Mesh/phoenix-android-agent/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/Phoenix-Mesh/phoenix-android-agent/releases/tag/v0.2.0
