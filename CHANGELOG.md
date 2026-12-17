@@ -6,6 +6,12 @@ Automated dependency updates are not listed.
 
 ## [Unreleased]
 
+### Changed
+
+- The README is a fuller overview with a quick start and a compatibility table. The MQTT/TLS
+  setup guide moved to the documentation site, https://phoenix-mesh.github.io/guides/android-agent/;
+  `docs/mqtt-tls.md` now points there.
+
 ## [0.3.0] - 2026-10-28
 
 MQTT/TLS node-agent transport ([Phoenix Core #17](https://github.com/Phoenix-Mesh/phoenix/issues/17)).
