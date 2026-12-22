@@ -6,6 +6,15 @@ Automated dependency updates are not listed.
 
 ## [Unreleased]
 
+### Fixed
+
+- A task the broker kept for this device while it was away, sent by an earlier Phoenix Core
+  process, is no longer acknowledged or run when the agent reconnects. Tasks carry the sending
+  Core's `coreInstanceId` (Phoenix Core #<CORE_ISSUE>); the agent drops a task from another
+  Core process and remembers its attempt as cancelled, so a redelivery is dropped too. A task
+  that arrives before a registration answer is now held until the answer says which Core the
+  agent registered with. Tasks without the field (older Core) run as before.
+
 ### Changed
 
 - The README is a fuller overview with a quick start and a compatibility table. The MQTT/TLS

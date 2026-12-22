@@ -518,15 +518,118 @@ class PhoenixMqttNodeAgentTest {
     }
 
     @Test
-    fun aTaskBeforeRegistrationFinishedIsNotRun() {
+    fun aTaskBeforeTheRegistrationAnswerWaitsAndRunsWithTheNewToken() {
         start()
         link.connect()
 
         link.deliver("task", task("attempt-1"))
         Thread.sleep(150)
-
-        assertEquals(1, link.sent("ack").size)
+        assertTrue(link.sent("ack").isEmpty())
         assertTrue(runs.isEmpty())
+        assertTrue(outcome.logs.any { it.contains("arrived before the registration answer") })
+
+        link.answer()
+
+        assertTrue(eventually { link.sent("result").isNotEmpty() })
+        assertEquals("tok-1", link.bodies("ack")[0].getString("sessionToken"))
+        assertEquals("tok-1", link.bodies("result")[0].getString("sessionToken"))
+        assertEquals(1, runs.size)
+    }
+
+    // ------------------------------------------------------------------
+    // tasks the broker kept from an earlier Core process
+    // ------------------------------------------------------------------
+
+    /** A task stamped with the Core process that sent it. */
+    private fun taskFrom(coreInstance: String, attemptId: String): String =
+        task(attemptId).dropLast(1) + ""","coreInstanceId":"$coreInstance"}"""
+
+    @Test
+    fun aTaskFromAnEarlierCoreProcessIsNeitherAcknowledgedNorRun() {
+        registered() // with core-1
+
+        link.deliver("task", taskFrom("core-0", "attempt-old"))
+        Thread.sleep(150)
+
+        assertTrue(link.sent("ack").isEmpty())
+        assertTrue(link.sent("result").isEmpty())
+        assertTrue(runs.isEmpty())
+        assertTrue(outcome.logs.any {
+            it.contains("Task task-001 (attempt attempt-) was sent by an earlier Phoenix Core (instance core-0)")
+        })
+
+        // A redelivery is dropped again, never run.
+        link.deliver("task", taskFrom("core-0", "attempt-old"))
+        Thread.sleep(100)
+        assertTrue(link.sent("ack").isEmpty())
+        assertTrue(runs.isEmpty())
+    }
+
+    @Test
+    fun aTaskFromTheCurrentCoreProcessRuns() {
+        registered() // with core-1
+
+        link.deliver("task", taskFrom("core-1", "attempt-1"))
+
+        assertTrue(eventually { link.sent("result").isNotEmpty() })
+        assertEquals(1, link.sent("ack").size)
+        assertEquals(1, runs.size)
+    }
+
+    @Test
+    fun queuedTasksFromAnEarlierCoreAreDroppedOnceTheRegistrationAnswerNamesTheCore() {
+        start()
+        link.connect()
+
+        // The broker hands over what it kept while the agent was away.
+        link.deliver("task", taskFrom("core-0", "attempt-old"))
+        link.deliver("task", taskFrom("core-1", "attempt-new"))
+        Thread.sleep(100)
+        assertTrue(link.sent("ack").isEmpty())
+
+        link.answer() // core-1
+
+        assertTrue(eventually { link.sent("result").isNotEmpty() })
+        Thread.sleep(100)
+        assertEquals(1, link.sent("ack").size)
+        assertEquals("attempt-new", link.bodies("ack")[0].getString("attemptId"))
+        assertEquals(1, runs.size)
+        assertTrue(outcome.logs.any { it.contains("sent by an earlier Phoenix Core (instance core-0)") })
+    }
+
+    @Test
+    fun aTaskFromTheCoreItIsRegisteringWithWaitsForTheAnswerInsteadOfBeingDropped() {
+        registered() // with core-1
+
+        link.coreStatus("""{"state":"online","coreInstanceId":"core-2"}""") // Core restarted
+        link.deliver("task", taskFrom("core-2", "attempt-2"))
+        assertTrue(link.sent("ack").isEmpty())
+
+        link.answer("tok-2", "core-2")
+
+        assertTrue(eventually { link.sent("result").isNotEmpty() })
+        assertEquals("tok-2", link.bodies("ack")[0].getString("sessionToken"))
+        assertEquals(1, runs.size)
+    }
+
+    @Test
+    fun aStaleAttemptCancelFromCoreStopsARunningTask() {
+        val running = CountDownLatch(1)
+        workload = { _, stop ->
+            running.countDown()
+            while (!stop()) Thread.sleep(10)
+            throw CancellationException("stopped")
+        }
+        registered()
+
+        // A task from before the coreInstanceId field existed: it runs, and
+        // Core answers its ack by telling the agent to drop it.
+        link.deliver("task", task("attempt-old"))
+        assertTrue(running.await(5, TimeUnit.SECONDS))
+        link.deliver("cancel", """{"taskId":"task-001","attemptId":"attempt-old","reason":"stale_attempt"}""")
+
+        assertTrue(eventually { outcome.logs.any { it.contains("cancelled by Phoenix Core; no result sent") } })
+        assertTrue(link.sent("result").isEmpty())
     }
 
     @Test

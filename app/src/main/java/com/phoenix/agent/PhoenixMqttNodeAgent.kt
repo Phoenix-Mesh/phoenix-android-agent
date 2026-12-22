@@ -29,6 +29,11 @@ import java.util.concurrent.TimeUnit
  * - Idempotent: a redelivered attempt is acknowledged again but never run
  *   twice (its known result is re-sent); cancelled attempts are skipped or
  *   stopped.
+ * - Drops, without acknowledging or running it, a task sent by an earlier
+ *   Core process (`coreInstanceId`): the broker keeps tasks for an offline
+ *   device across restarts, and no Core waits for such a task any more.
+ * - Holds a task that arrives before a registration answer, and decides once
+ *   the answer says which Core it registered with.
  * - Registers again when Core restarts (new `coreInstanceId`) or asks to.
  *
  * Log lines passed to [onLog] are also parsed by [MainActivity]; the prefixes
@@ -63,6 +68,7 @@ class PhoenixMqttNodeAgent(
         const val TASK_TYPE = "Monte-Carlo-Pi"
         const val DEFAULT_SAMPLES = 2_000_000L
         const val MAX_SAMPLES = 200_000_000L
+        private const val MAX_EARLY_TASKS = 64
 
         /** How many handled and cancelled attempt ids are remembered. */
         const val REMEMBERED_ATTEMPTS = 1_024
@@ -119,6 +125,9 @@ class PhoenixMqttNodeAgent(
 
         var queued = 0
         var active = 0
+
+        /** Tasks waiting for a registration answer. Guarded by the agent's lock. */
+        val earlyTasks = ArrayDeque<JSONObject>()
     }
 
     private val lock = Any()
@@ -429,6 +438,7 @@ class PhoenixMqttNodeAgent(
             return
         }
 
+        var deferred: List<JSONObject> = emptyList()
         var first = false
         var callback: (() -> Unit)? = null
         var nodeId: String? = null
@@ -442,6 +452,8 @@ class PhoenixMqttNodeAgent(
             s.onFailed = null
             nodeId = s.nodeId
             latencyMs = s.latencyMs
+            deferred = s.earlyTasks.toList()
+            s.earlyTasks.clear()
         }
 
         onLog(REGISTERED)
@@ -449,6 +461,7 @@ class PhoenixMqttNodeAgent(
         if (first) callback?.invoke()
 
         sendHeartbeat(s)
+        deferred.forEach { onTask(s, it) }
     }
 
     private fun onCoreStatus(s: Session, body: JSONObject) {
@@ -535,11 +548,13 @@ class PhoenixMqttNodeAgent(
     // tasks
     // ------------------------------------------------------------------
 
-    private enum class Decision { RUN, DUPLICATE_RUNNING, DUPLICATE_DONE, CANCELLED, NOT_REGISTERED }
+    private enum class Decision { RUN, DUPLICATE_RUNNING, DUPLICATE_DONE, CANCELLED, DEFERRED, DROPPED, STALE }
 
     private fun onTask(s: Session, task: JSONObject) {
         val taskId = task.opt("taskId") as? String
         val attemptId = task.opt("attemptId") as? String
+        // Absent in tasks from Core versions that did not send it.
+        val sender = task.opt("coreInstanceId") as? String
 
         if (taskId.isNullOrEmpty() || attemptId.isNullOrEmpty()) {
             onLog("Ignored a task without taskId or attemptId.")
@@ -551,6 +566,31 @@ class PhoenixMqttNodeAgent(
         val decision = synchronized(lock) {
             if (!isCurrent(s)) return
 
+            // Sent by a Core process other than the one we registered with.
+            // While a new registration waits for its answer, that may be the
+            // Core we are registering with now; otherwise it is an earlier
+            // one, and the broker kept the task for us while we were away.
+            val otherCore = sender != null && s.coreInstanceId != null && sender != s.coreInstanceId
+            val registering = s.requestId != null && !s.answered
+
+            if (s.sessionToken == null || (otherCore && registering)) {
+                // A task can arrive before the registration answer; decide
+                // once we have it.
+                s.earlyTasks.addLast(task)
+                return@synchronized if (s.earlyTasks.size > MAX_EARLY_TASKS) {
+                    s.earlyTasks.removeFirst()
+                    Decision.DROPPED
+                } else {
+                    Decision.DEFERRED
+                }
+            }
+
+            if (otherCore) {
+                // No Core is waiting for it: not acknowledged, never run.
+                cancelled[attemptId] = true
+                return@synchronized Decision.STALE
+            }
+
             // 1. Acknowledge every delivery, duplicates included.
             report(s, "ack", taskId, attemptId)
 
@@ -561,8 +601,6 @@ class PhoenixMqttNodeAgent(
                 }
 
                 cancelled.containsKey(attemptId) -> Decision.CANCELLED
-                s.sessionToken == null -> Decision.NOT_REGISTERED
-
                 else -> {
                     handled[attemptId] = null
                     s.queued++
@@ -592,8 +630,14 @@ class PhoenixMqttNodeAgent(
             Decision.CANCELLED ->
                 onLog("Task $taskId ($attempt) was cancelled by Phoenix Core before it arrived; skipped.")
 
-            Decision.NOT_REGISTERED ->
-                onLog("Task $taskId ($attempt) arrived before registration finished; Phoenix Core will place it again.")
+            Decision.DEFERRED ->
+                onLog("Task $taskId ($attempt) arrived before the registration answer; it waits for it.")
+
+            Decision.DROPPED ->
+                onLog("Too many tasks before the registration answer; the oldest was dropped (Phoenix Core will place it again).")
+
+            Decision.STALE ->
+                onLog("Task $taskId ($attempt) was sent by an earlier Phoenix Core (instance ${shortId(sender!!)}); dropped without running it.")
         }
     }
 
