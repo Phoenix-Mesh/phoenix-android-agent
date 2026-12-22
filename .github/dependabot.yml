@@ -18,6 +18,8 @@ updates:
             versions: [">= 1.8.0"]
           - dependency-name: "com.google.android.material:material"
             versions: [">= 1.14.0"]
+          - dependency-name: "androidx.core:core-ktx"
+            versions: [">= 1.17.0"]
 
     - package-ecosystem: github-actions
       directory: "/"
