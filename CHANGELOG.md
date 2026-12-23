@@ -14,7 +14,7 @@ Automated dependency updates are not listed.
   to 16 behave as before, without a prompt.
 - A task the broker kept for this device while it was away, sent by an earlier Phoenix Core
   process, is no longer acknowledged or run when the agent reconnects. Tasks carry the sending
-  Core's `coreInstanceId` (Phoenix Core #<CORE_ISSUE>); the agent drops a task from another
+  Core's `coreInstanceId` ([Phoenix Core #76](https://github.com/Phoenix-Mesh/phoenix/issues/76)); the agent drops a task from another
   Core process and remembers its attempt as cancelled, so a redelivery is dropped too. A task
   that arrives before a registration answer is now held until the answer says which Core the
   agent registered with. Tasks without the field (older Core) run as before.
@@ -24,6 +24,20 @@ Automated dependency updates are not listed.
 - The README is a fuller overview with a quick start and a compatibility table. The MQTT/TLS
   setup guide moved to the documentation site, https://phoenix-mesh.github.io/guides/android-agent/;
   `docs/mqtt-tls.md` now points there.
+- `docs/mqtt-tls-device-validation.md`: step-by-step procedures, with the evidence each one
+  leaves, for the four authentication rejections, identity on reconnect (also across an app
+  restart), a duplicate task and a replayed result, and multi-node scheduling with the Linux
+  agent (scenario 14); Core's event log as evidence; how to measure heartbeats with the screen
+  off and duplicate suppression across an app restart; what the stale-task fix logs; the 60 s
+  recovery window; Core's broker password kept off the command line.
+
+### Validated
+
+- All 14 scenarios of `docs/mqtt-tls-device-validation.md` on a Samsung SM-T285M tablet
+  (Android 5.1.1) and a Samsung Galaxy S23+ (Android 17), against Phoenix Core 0.3.0 and
+  Mosquitto 2.1.2 over TLS, with a Linux node as the second node. The evidence tables, one per
+  device, are in the runbook; raw data in phoenix-research (runs `2026-12-23-validation-01` to
+  `-04`).
 
 ## [0.3.0] - 2026-10-28
 

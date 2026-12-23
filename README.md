@@ -26,7 +26,7 @@ runs the tasks Core sends it. Placement, health, timeouts and retries are decide
 agent reports and executes.
 
 - **Runs on Android 5.0 (API 21) and later**, validated on an Android 5.1 tablet and an
-  Android 16 phone. Dependency updates are held back where they would raise the minimum.
+  Android 17 phone. Dependency updates are held back where they would raise the minimum.
 - **MQTT/TLS** (recommended): one outbound TLS connection to the broker, host-name verification
   against a CA you pick in the app, and a broker account per device. It works behind NAT.
 - **HTTP pull (v0.2)**: the original transport, for trusted networks.
@@ -70,7 +70,8 @@ fields of the app and what to do when the control node's address changes.
 ## Validating a device
 
 [docs/mqtt-tls-device-validation.md](docs/mqtt-tls-device-validation.md) is the runbook for
-validating a device over MQTT/TLS: 13 scenarios, the commands to run and the events to expect.
+validating a device over MQTT/TLS: 14 scenarios, the commands to run, the events to expect, and
+the evidence from the last validation.
 
 ## Building and contributing
 
