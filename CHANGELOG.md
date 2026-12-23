@@ -8,6 +8,10 @@ Automated dependency updates are not listed.
 
 ### Fixed
 
+- The agent can connect on Android 17 (API 37) and later. Android now blocks local network
+  traffic until the user allows it, which showed up as "Broker not reachable". The app declares
+  `ACCESS_LOCAL_NETWORK` and asks for it on the first connect, over HTTP and MQTT/TLS. Android 5.0
+  to 16 behave as before, without a prompt.
 - A task the broker kept for this device while it was away, sent by an earlier Phoenix Core
   process, is no longer acknowledged or run when the agent reconnects. Tasks carry the sending
   Core's `coreInstanceId` (Phoenix Core #<CORE_ISSUE>); the agent drops a task from another

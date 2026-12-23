@@ -77,6 +77,11 @@ class MainActivity : AppCompatActivity() {
             if (uri != null) loadCaCertificate(uri)
         }
 
+    private val requestLocalNetwork =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) connectSelectedTransport() else localNetworkDenied()
+        }
+
     /**
      * Targeting a recent SDK makes Android draw the app edge to edge, so the
      * status bar, navigation bar and display cutout overlap the content. Pad
@@ -134,10 +139,10 @@ class MainActivity : AppCompatActivity() {
             if (activeAgent?.running == true) {
                 activeAgent?.disconnect()
                 setDisconnectedState()
-            } else if (isMqttSelected()) {
-                connectOverMqtt()
+            } else if (LocalNetworkAccess.isAllowed(this)) {
+                connectSelectedTransport()
             } else {
-                connectOverHttp()
+                requestLocalNetwork.launch(LocalNetworkAccess.PERMISSION)
             }
         }
     }
@@ -237,6 +242,18 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------
     // connecting
     // ------------------------------------------------------------------
+
+    private fun connectSelectedTransport() {
+        if (isMqttSelected()) connectOverMqtt() else connectOverHttp()
+    }
+
+    /** Android stops showing the prompt after repeated denials, so name the way back. */
+    private fun localNetworkDenied() {
+        val message = "Local network access denied. Allow \"Nearby devices\" for Phoenix Agent " +
+            "in Android's app settings, then connect again."
+        appendEvent(message)
+        showTask("LOCAL NETWORK ACCESS REQUIRED", message)
+    }
 
     private fun connectOverHttp() {
         val url = coreUrlInput.text.toString().trim().removeSuffix("/")
